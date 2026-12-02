@@ -2,18 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { AlertCircle, Check, Eye, EyeOff, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { UNIVERSITY_SUGGESTIONS } from '../constants/universities';
 import { ApiError } from '../lib/api';
-
-const UNIVERSITY_SUGGESTIONS = [
-  'Kazakh-British Technical University (KBTU)',
-  'Nazarbayev University (NU)',
-  'Suleyman Demirel University (SDU)',
-  'Al-Farabi KazNU',
-  'IITU',
-  'Satbayev University',
-  'Astana IT University',
-  'KIMEP University',
-];
 
 export default function AuthPage({
   initialMode = 'login',

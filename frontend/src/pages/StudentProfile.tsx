@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AlertCircle, CheckCircle2, Laptop, LogOut, Smartphone } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { UNIVERSITY_SUGGESTIONS } from '../constants/universities';
 import { ApiError, apiFetch, getInitials, getStoredRefreshToken } from '../lib/api';
 import type { User, UserSession } from '../types';
 
@@ -73,6 +74,22 @@ export default function StudentProfile() {
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     setProfileFeedback(null);
+
+    if (personalInfo.full_name.trim().length < 2) {
+      setProfileFeedback({
+        type: 'error',
+        text: 'Please enter your full name (at least 2 characters).',
+      });
+      return;
+    }
+    if (personalInfo.university.trim().length < 2) {
+      setProfileFeedback({
+        type: 'error',
+        text: 'Please enter your university name.',
+      });
+      return;
+    }
+
     setProfileSaving(true);
     try {
       const updated = await apiFetch<User>('/api/auth/me', {
@@ -241,14 +258,20 @@ export default function StudentProfile() {
               <input
                 id="profile-uni"
                 type="text"
+                list="profile-university-list"
                 required
-                placeholder="Enter your university"
+                placeholder="e.g. KBTU"
                 value={personalInfo.university}
                 onChange={(e) =>
                   setPersonalInfo({ ...personalInfo, university: e.target.value })
                 }
                 className="p-3.5 rounded-xl border border-gray-200 focus:border-blue-600 focus:outline-none transition-colors text-sm text-gray-900"
               />
+              <datalist id="profile-university-list">
+                {UNIVERSITY_SUGGESTIONS.map((u) => (
+                  <option key={u} value={u} />
+                ))}
+              </datalist>
             </div>
           </div>
 

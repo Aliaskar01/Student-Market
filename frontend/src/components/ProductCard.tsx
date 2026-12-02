@@ -10,10 +10,12 @@ export default function ProductCard({
   product,
   index,
   onToggleFavorite,
+  pendingRemoval = false,
 }: {
   product: Listing;
   index: number;
   onToggleFavorite?: (listingId: number, currentlyFavorited: boolean) => void;
+  pendingRemoval?: boolean;
 }) {
   const fallbackColor = pastelColors[index % pastelColors.length];
   const primaryPhotoUrl =
@@ -30,7 +32,11 @@ export default function ProductCard({
   return (
     <Link
       to={`/product/${product.listing_id}`}
-      className="flex flex-col gap-3 p-4 bg-white border border-gray-100 rounded-2xl transition-all hover:shadow-md hover:-translate-y-0.5 cursor-pointer group"
+      className={`flex flex-col gap-3 p-4 border rounded-2xl transition-all hover:shadow-md hover:-translate-y-0.5 cursor-pointer group ${
+        pendingRemoval
+          ? 'bg-amber-50/40 border-amber-200 opacity-80'
+          : 'bg-white border-gray-100'
+      }`}
     >
       {/* Product Photo or Pastel Placeholder */}
       <div
@@ -45,6 +51,12 @@ export default function ProductCard({
           />
         ) : (
           <ImageIcon className="w-8 h-8 text-gray-500/40" />
+        )}
+
+        {pendingRemoval && (
+          <span className="absolute top-2.5 left-2.5 px-2.5 py-1 rounded-full bg-amber-100/95 text-amber-800 text-[11px] font-bold shadow-xs backdrop-blur-sm">
+            Pending removal
+          </span>
         )}
 
         {onToggleFavorite && (
