@@ -181,7 +181,12 @@ export default function StudentProfile() {
                 {user.full_name}
               </span>
               <span className="text-sm text-gray-500 font-medium truncate">
-                {user.university} · {user.auth_provider === 'keycloak' ? 'Keycloak SSO' : 'Student account'}
+                {user.university} · {user.auth_provider === 'keycloak' ? 'Keycloak account' : 'Student account'}
+                {user.email_verified && (
+                  <span className="ml-2 inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-green-50 text-green-700 border border-green-200">
+                    Verified email
+                  </span>
+                )}
               </span>
             </div>
           </div>
@@ -321,7 +326,7 @@ export default function StudentProfile() {
       </div>
 
       {/* Card 2: Account Security */}
-      {user.auth_provider === 'local' && (
+      {(user.auth_provider === 'local' || user.auth_provider === 'keycloak') && (
         <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 sm:p-8">
           <h2 className="text-lg font-bold text-gray-900 mb-1">Account security</h2>
           <p className="text-sm text-gray-500 mb-6">

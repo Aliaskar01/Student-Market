@@ -17,6 +17,11 @@ export default defineConfig({
       '/api': {
         target: proxyTarget,
         changeOrigin: true,
+        ws: true,
+      },
+      '/uploads': {
+        target: proxyTarget,
+        changeOrigin: true,
       },
     },
   },

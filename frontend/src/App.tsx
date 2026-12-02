@@ -9,6 +9,7 @@ import CreateListing from './pages/CreateListing';
 import StudentProfile from './pages/StudentProfile';
 import AuthPage from './pages/AuthPage';
 import FavoritesPage from './pages/FavoritesPage';
+import ChatsPage from './pages/ChatsPage';
 
 export default function App() {
   return (
@@ -22,7 +23,19 @@ export default function App() {
             <Route path="/product/:id" element={<ProductDetails />} />
             <Route path="/login" element={<AuthPage initialMode="login" />} />
             <Route path="/register" element={<AuthPage initialMode="register" />} />
+            <Route
+              path="/forgot-password"
+              element={<AuthPage initialMode="reset" />}
+            />
 
+            <Route
+              path="/chats"
+              element={
+                <ProtectedRoute>
+                  <ChatsPage />
+                </ProtectedRoute>
+              }
+            />
             <Route
               path="/sell"
               element={

@@ -2,6 +2,7 @@ from datetime import datetime
 from decimal import Decimal
 from sqlalchemy import (
     Boolean,
+    CheckConstraint,
     DateTime,
     ForeignKey,
     Integer,
@@ -34,8 +35,14 @@ class Student(Base):
     auth_provider: Mapped[str] = mapped_column(
         String(50), default="local", server_default="local"
     )
+    keycloak_sub: Mapped[str | None] = mapped_column(
+        String(255), unique=True, index=True, nullable=True
+    )
     external_subject_id: Mapped[str | None] = mapped_column(
         String(255), unique=True, index=True, nullable=True
+    )
+    email_verified: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=text("false")
     )
     role: Mapped[str] = mapped_column(
         String(30), default="student", server_default="student"
@@ -62,6 +69,55 @@ class Student(Base):
     reports: Mapped[list["ListingReport"]] = relationship(
         back_populates="reporter", cascade="all, delete-orphan"
     )
+
+
+class EmailVerification(Base):
+    """Stores pending 6-digit OTP email verification requests prior to account provisioning."""
+
+    __tablename__ = "email_verification"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    email: Mapped[str] = mapped_column(String(255), index=True)
+    full_name: Mapped[str] = mapped_column(String(150))
+    password_hash: Mapped[str] = mapped_column(String(500))
+    university: Mapped[str] = mapped_column(String(200))
+    telegram_handle: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    phone_number: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    remember_me: Mapped[bool] = mapped_column(
+        Boolean, default=True, server_default=text("true")
+    )
+    code: Mapped[str] = mapped_column(String(6))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    attempts: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
+    is_used: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=text("false")
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class PasswordReset(Base):
+    """Stores 6-digit OTP password reset requests with expiry and attempt limits."""
+
+    __tablename__ = "password_reset"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    student_id: Mapped[int] = mapped_column(
+        ForeignKey("student.student_id", ondelete="CASCADE"), index=True
+    )
+    email: Mapped[str] = mapped_column(String(255), index=True)
+    code: Mapped[str] = mapped_column(String(6))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    attempts: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
+    is_used: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=text("false")
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+    student: Mapped["Student"] = relationship(foreign_keys=[student_id])
 
 
 class Category(Base):
@@ -122,6 +178,66 @@ class ListingPhoto(Base):
     position: Mapped[int] = mapped_column(Integer)
 
     listing: Mapped["Listing"] = relationship(back_populates="photos")
+
+
+class Conversation(Base):
+    """Dedicated 1-to-1 buyer-seller conversation strictly isolated per pair of students."""
+
+    __tablename__ = "conversation"
+    __table_args__ = (
+        UniqueConstraint("user1_id", "user2_id", name="uq_conversation_user_pair"),
+        CheckConstraint("user1_id < user2_id", name="ck_conversation_user_order"),
+    )
+
+    conversation_id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    user1_id: Mapped[int] = mapped_column(
+        ForeignKey("student.student_id", ondelete="CASCADE"), index=True
+    )
+    user2_id: Mapped[int] = mapped_column(
+        ForeignKey("student.student_id", ondelete="CASCADE"), index=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+    user1: Mapped["Student"] = relationship(foreign_keys=[user1_id])
+    user2: Mapped["Student"] = relationship(foreign_keys=[user2_id])
+    messages: Mapped[list["Message"]] = relationship(
+        back_populates="conversation",
+        cascade="all, delete-orphan",
+        order_by="Message.created_at, Message.message_id",
+    )
+
+
+class Message(Base):
+    """Chat message belonging to a 1-to-1 conversation, optionally referencing a listing."""
+
+    __tablename__ = "message"
+
+    message_id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    conversation_id: Mapped[int] = mapped_column(
+        ForeignKey("conversation.conversation_id", ondelete="CASCADE"), index=True
+    )
+    sender_id: Mapped[int] = mapped_column(
+        ForeignKey("student.student_id", ondelete="CASCADE"), index=True
+    )
+    listing_id: Mapped[int | None] = mapped_column(
+        ForeignKey("listing.listing_id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    content: Mapped[str] = mapped_column(Text)
+    is_read: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=text("false")
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+    conversation: Mapped["Conversation"] = relationship(back_populates="messages")
+    sender: Mapped["Student"] = relationship(foreign_keys=[sender_id])
+    listing: Mapped["Listing | None"] = relationship(foreign_keys=[listing_id])
 
 
 class UserSession(Base):

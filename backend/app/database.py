@@ -30,7 +30,9 @@ def ensure_schema_updates(target_engine) -> None:
             "telegram_handle": "VARCHAR(100)",
             "phone_number": "VARCHAR(50)",
             "auth_provider": "VARCHAR(50) NOT NULL DEFAULT 'local'",
+            "keycloak_sub": "VARCHAR(255)",
             "external_subject_id": "VARCHAR(255)",
+            "email_verified": "BOOLEAN NOT NULL DEFAULT FALSE",
             "role": "VARCHAR(30) NOT NULL DEFAULT 'student'",
             "is_active": "BOOLEAN NOT NULL DEFAULT TRUE",
             "created_at": "TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP"
@@ -39,6 +41,11 @@ def ensure_schema_updates(target_engine) -> None:
             "updated_at": "TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP"
             if dialect == "postgresql"
             else "DATETIME",
+        },
+        "email_verification": {
+            "telegram_handle": "VARCHAR(100)",
+            "phone_number": "VARCHAR(50)",
+            "remember_me": "BOOLEAN NOT NULL DEFAULT TRUE",
         },
         "category": {
             "slug": "VARCHAR(100)",
@@ -57,7 +64,7 @@ def ensure_schema_updates(target_engine) -> None:
                         text(f'ALTER TABLE "{table_name}" ADD COLUMN "{col_name}" {col_ddl}')
                     )
 
-        # Ensure password_hash can be NULL in Postgres when Keycloak users register later
+        # Ensure password_hash can be NULL in Postgres when Keycloak holds primary credentials
         if dialect == "postgresql" and "student" in existing_tables:
             student_cols = {col["name"]: col for col in inspector.get_columns("student")}
             pwd_col = student_cols.get("password_hash")
@@ -66,7 +73,7 @@ def ensure_schema_updates(target_engine) -> None:
                     text('ALTER TABLE "student" ALTER COLUMN "password_hash" DROP NOT NULL')
                 )
 
-        # Ensure unique index on student.external_subject_id when upgrading existing DB
+        # Ensure unique indexes on student.external_subject_id and student.keycloak_sub
         if "student" in existing_tables:
             existing_indexes = {idx["name"] for idx in inspector.get_indexes("student")}
             if "ix_student_external_subject_id" not in existing_indexes:
@@ -74,5 +81,12 @@ def ensure_schema_updates(target_engine) -> None:
                     text(
                         'CREATE UNIQUE INDEX IF NOT EXISTS ix_student_external_subject_id '
                         'ON "student" ("external_subject_id")'
+                    )
+                )
+            if "ix_student_keycloak_sub" not in existing_indexes:
+                conn.execute(
+                    text(
+                        'CREATE UNIQUE INDEX IF NOT EXISTS ix_student_keycloak_sub '
+                        'ON "student" ("keycloak_sub")'
                     )
                 )

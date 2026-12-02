@@ -1,13 +1,22 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Heart, LogOut, Menu, PlusCircle, ShoppingBag, User as UserIcon, X } from 'lucide-react';
+import {
+  Heart,
+  LogOut,
+  Menu,
+  MessageCircle,
+  PlusCircle,
+  ShoppingBag,
+  User as UserIcon,
+  X,
+} from 'lucide-react';
 import { getInitials } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 
 export default function Navigation() {
   const location = useLocation();
   const navigate = useNavigate();
-  const { user, logout, isLoading } = useAuth();
+  const { user, logout, isLoading, unreadChatCount } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   useEffect(() => {
@@ -19,6 +28,7 @@ export default function Navigation() {
     { label: 'Sell', href: '/sell' },
     ...(user
       ? [
+          { label: 'Chats', href: '/chats', isChat: true },
           { label: 'My listings', href: '/my-listings' },
           { label: 'Saved', href: '/favorites' },
         ]
@@ -32,6 +42,7 @@ export default function Navigation() {
   };
 
   const initials = user ? getInitials(user.full_name) : '';
+  const unreadBadgeLabel = unreadChatCount > 99 ? '99+' : String(unreadChatCount);
 
   return (
     <header className="bg-white border-b border-gray-100 sticky top-0 z-30">
@@ -53,13 +64,19 @@ export default function Navigation() {
               <Link
                 key={link.href}
                 to={link.href}
-                className={`px-5 py-1.5 text-sm font-medium rounded-full transition-colors ${
+                className={`px-4 lg:px-5 py-1.5 text-sm font-medium rounded-full transition-colors inline-flex items-center gap-1.5 ${
                   isActive
                     ? 'bg-white text-blue-600 shadow-sm'
                     : 'text-gray-600 hover:text-gray-900'
                 }`}
               >
-                {link.label}
+                {link.isChat && <MessageCircle className="w-3.5 h-3.5" />}
+                <span>{link.label}</span>
+                {link.isChat && unreadChatCount > 0 && (
+                  <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-blue-600 text-white text-[10px] font-bold inline-flex items-center justify-center leading-none">
+                    {unreadBadgeLabel}
+                  </span>
+                )}
               </Link>
             );
           })}
@@ -114,13 +131,31 @@ export default function Navigation() {
         <div className="flex md:hidden items-center gap-2">
           {!isLoading &&
             (user ? (
-              <Link
-                to="/profile"
-                className="w-9 h-9 bg-indigo-100 text-indigo-700 rounded-full flex items-center justify-center text-xs font-bold"
-                aria-label="My profile"
-              >
-                {initials}
-              </Link>
+              <>
+                <Link
+                  to="/chats"
+                  aria-label="Chats"
+                  className={`relative p-2 rounded-lg transition-colors ${
+                    location.pathname === '/chats'
+                      ? 'bg-blue-50 text-blue-600'
+                      : 'text-gray-600 hover:bg-gray-100'
+                  }`}
+                >
+                  <MessageCircle className="w-5 h-5" />
+                  {unreadChatCount > 0 && (
+                    <span className="absolute -top-0.5 -right-0.5 min-w-[17px] h-[17px] px-1 rounded-full bg-blue-600 text-white text-[10px] font-bold inline-flex items-center justify-center leading-none">
+                      {unreadBadgeLabel}
+                    </span>
+                  )}
+                </Link>
+                <Link
+                  to="/profile"
+                  className="w-9 h-9 bg-indigo-100 text-indigo-700 rounded-full flex items-center justify-center text-xs font-bold"
+                  aria-label="My profile"
+                >
+                  {initials}
+                </Link>
+              </>
             ) : (
               <Link
                 to="/login"
@@ -170,6 +205,24 @@ export default function Navigation() {
             </Link>
             {user && (
               <>
+                <Link
+                  to="/chats"
+                  className={`flex items-center justify-between gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition-colors ${
+                    location.pathname === '/chats'
+                      ? 'bg-blue-50 text-blue-600'
+                      : 'text-gray-700 hover:bg-gray-50'
+                  }`}
+                >
+                  <span className="inline-flex items-center gap-3">
+                    <MessageCircle className="w-4 h-4" />
+                    Chats
+                  </span>
+                  {unreadChatCount > 0 && (
+                    <span className="px-2 py-0.5 rounded-full bg-blue-600 text-white text-xs font-bold">
+                      {unreadBadgeLabel}
+                    </span>
+                  )}
+                </Link>
                 <Link
                   to="/my-listings"
                   className={`flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold transition-colors ${

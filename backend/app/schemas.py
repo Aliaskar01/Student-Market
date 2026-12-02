@@ -9,7 +9,10 @@ from pydantic import BaseModel, ConfigDict, Field
 class AuthConfigResponse(BaseModel):
     provider: str
     allow_registration: bool
+    require_email_verification: bool = True
+    smtp_mode: str = "smtp"
     password_min_length: int
+    allowed_email_examples: list[str] = []
     keycloak: Optional[dict] = None
 
 
@@ -21,6 +24,8 @@ class StudentPrivateResponse(BaseModel):
     telegram_handle: Optional[str] = None
     phone_number: Optional[str] = None
     auth_provider: str
+    keycloak_sub: Optional[str] = None
+    email_verified: bool = False
     role: str
     is_active: bool
     created_at: Optional[datetime] = None
@@ -29,18 +34,64 @@ class StudentPrivateResponse(BaseModel):
 
 
 class RegisterRequest(BaseModel):
-    full_name: str = Field(..., min_length=2, max_length=150)
+    full_name: str = Field(..., max_length=150)
     university_email: str = Field(..., max_length=255)
-    university: str = Field(..., min_length=2, max_length=200)
-    password: str = Field(..., min_length=8, max_length=72)
+    university: str = Field(..., max_length=200)
+    password: str = Field(..., max_length=128)
+    confirm_password: Optional[str] = Field(None, max_length=128)
     telegram_handle: Optional[str] = Field(None, max_length=100)
     phone_number: Optional[str] = Field(None, max_length=50)
     remember_me: bool = True
 
 
+class RegisterRequestCodePayload(BaseModel):
+    full_name: str = Field("", max_length=150)
+    university_email: str = Field("", max_length=255)
+    university: str = Field("", max_length=200)
+    password: str = Field("", max_length=128)
+    confirm_password: str = Field("", max_length=128)
+    telegram_handle: Optional[str] = Field(None, max_length=100)
+    phone_number: Optional[str] = Field(None, max_length=50)
+    remember_me: bool = True
+
+
+class RegisterCodeSentResponse(BaseModel):
+    status: str = "code_sent"
+    email: str
+    expires_in_seconds: int
+    resend_cooldown_seconds: int
+    message: str
+
+
+class VerifyCodeRequest(BaseModel):
+    university_email: str = Field(..., max_length=255)
+    code: str = Field(..., max_length=16)
+    remember_me: Optional[bool] = None
+
+
+class ResendCodeRequest(BaseModel):
+    university_email: str = Field(..., max_length=255)
+
+
+class PasswordResetRequestPayload(BaseModel):
+    university_email: str = Field("", max_length=255)
+
+
+class PasswordResetConfirmPayload(BaseModel):
+    university_email: str = Field("", max_length=255)
+    code: str = Field("", max_length=16)
+    new_password: str = Field("", max_length=128)
+    confirm_password: str = Field("", max_length=128)
+
+
+class PasswordResetConfirmResponse(BaseModel):
+    status: str = "password_reset"
+    message: str
+
+
 class LoginRequest(BaseModel):
     university_email: str = Field(..., max_length=255)
-    password: str = Field(..., min_length=1, max_length=72)
+    password: str = Field(..., max_length=128)
     remember_me: bool = True
 
 
@@ -192,3 +243,62 @@ class ListingReportResponse(BaseModel):
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+
+# --- BUYER-SELLER CHAT ---
+class ChatStartRequest(BaseModel):
+    seller_id: int
+    listing_id: Optional[int] = None
+
+
+class ChatParticipantInfo(BaseModel):
+    student_id: int
+    full_name: str
+    university: str
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class ChatListingSummary(BaseModel):
+    listing_id: int
+    title: str
+    price: Decimal
+    image_url: Optional[str] = None
+    status: str = "Active"
+
+
+class ChatStartResponse(BaseModel):
+    conversation_id: int
+    other_user: ChatParticipantInfo
+    listing: Optional[ChatListingSummary] = None
+
+
+class ChatMessageCreate(BaseModel):
+    content: str = Field(..., min_length=1, max_length=2000)
+    listing_id: Optional[int] = None
+
+
+class ChatMessageResponse(BaseModel):
+    message_id: int
+    conversation_id: int
+    sender_id: int
+    listing_id: Optional[int] = None
+    content: str
+    is_read: bool
+    created_at: datetime
+    listing: Optional[ChatListingSummary] = None
+
+
+class ChatConversationSummary(BaseModel):
+    conversation_id: int
+    other_user: ChatParticipantInfo
+    last_message_content: Optional[str] = None
+    last_message_sender_id: Optional[int] = None
+    last_message_at: Optional[datetime] = None
+    unread_count: int = 0
+    latest_listing: Optional[ChatListingSummary] = None
+    updated_at: datetime
+
+
+class ChatUnreadCountResponse(BaseModel):
+    unread_count: int

@@ -6,16 +6,36 @@ import {
   refreshAccessToken,
   saveTokens,
 } from '../lib/api';
-import type { AuthConfig, AuthResponse, User } from '../types';
+import type {
+  AuthConfig,
+  AuthResponse,
+  ChatUnreadCountResponse,
+  RegisterCodeResponse,
+  User,
+} from '../types';
 
-interface RegisterPayload {
+export interface RegisterRequestCodePayload {
   full_name: string;
   university_email: string;
   university: string;
   password: string;
+  confirm_password: string;
   telegram_handle?: string;
   phone_number?: string;
   remember_me?: boolean;
+}
+
+export interface VerifyCodePayload {
+  university_email: string;
+  code: string;
+  remember_me?: boolean;
+}
+
+export interface PasswordResetConfirmPayload {
+  university_email: string;
+  code: string;
+  new_password: string;
+  confirm_password: string;
 }
 
 interface LoginPayload {
@@ -29,8 +49,19 @@ interface AuthContextValue {
   authConfig: AuthConfig | null;
   isLoading: boolean;
   isAuthenticated: boolean;
+  unreadChatCount: number;
+  refreshUnreadChatCount: () => Promise<void>;
   login: (payload: LoginPayload) => Promise<User>;
-  register: (payload: RegisterPayload) => Promise<User>;
+  requestRegistrationCode: (
+    payload: RegisterRequestCodePayload
+  ) => Promise<RegisterCodeResponse>;
+  verifyRegistrationCode: (payload: VerifyCodePayload) => Promise<User>;
+  resendRegistrationCode: (universityEmail: string) => Promise<RegisterCodeResponse>;
+  requestPasswordResetCode: (universityEmail: string) => Promise<RegisterCodeResponse>;
+  resendPasswordResetCode: (universityEmail: string) => Promise<RegisterCodeResponse>;
+  confirmPasswordReset: (
+    payload: PasswordResetConfirmPayload
+  ) => Promise<{ status: string; message: string }>;
   logout: () => Promise<void>;
   logoutAll: () => Promise<void>;
   refreshUser: () => Promise<User | null>;
@@ -43,6 +74,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [authConfig, setAuthConfig] = useState<AuthConfig | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [unreadChatCount, setUnreadChatCount] = useState(0);
+
+  const refreshUnreadChatCount = useCallback(async () => {
+    try {
+      const data = await apiFetch<ChatUnreadCountResponse>('/api/chats/unread-count');
+      setUnreadChatCount(data.unread_count || 0);
+    } catch {
+      // Ignore transient unread-count polling errors
+    }
+  }, []);
 
   const bootstrapAuth = useCallback(async () => {
     setIsLoading(true);
@@ -51,9 +92,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setAuthConfig(cfg);
     } catch {
       setAuthConfig({
-        provider: 'local',
+        provider: 'keycloak',
         allow_registration: true,
+        require_email_verification: true,
         password_min_length: 8,
+        allowed_email_examples: ['@kbtu.kz', '@nu.edu.kz', '@sdu.edu.kz', '.edu', '.edu.kz'],
         keycloak: null,
       });
     }
@@ -61,6 +104,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const storedRefresh = getStoredRefreshToken();
     if (!storedRefresh) {
       setUser(null);
+      setUnreadChatCount(0);
       setIsLoading(false);
       return;
     }
@@ -69,6 +113,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const token = await refreshAccessToken();
       if (!token) {
         setUser(null);
+        setUnreadChatCount(0);
         return;
       }
       const me = await apiFetch<User>('/api/auth/me');
@@ -76,6 +121,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } catch {
       clearTokens();
       setUser(null);
+      setUnreadChatCount(0);
     } finally {
       setIsLoading(false);
     }
@@ -84,6 +130,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     bootstrapAuth();
   }, [bootstrapAuth]);
+
+  useEffect(() => {
+    if (!user) {
+      setUnreadChatCount(0);
+      return;
+    }
+    refreshUnreadChatCount();
+    const interval = window.setInterval(refreshUnreadChatCount, 15000);
+    return () => window.clearInterval(interval);
+  }, [user, refreshUnreadChatCount]);
 
   const login = useCallback(async (payload: LoginPayload): Promise<User> => {
     const data = await apiFetch<AuthResponse>('/api/auth/login', {
@@ -96,16 +152,79 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return data.user;
   }, []);
 
-  const register = useCallback(async (payload: RegisterPayload): Promise<User> => {
-    const data = await apiFetch<AuthResponse>('/api/auth/register', {
-      method: 'POST',
-      skipAuth: true,
-      body: JSON.stringify(payload),
-    });
-    saveTokens(data.access_token, data.refresh_token, payload.remember_me ?? true);
-    setUser(data.user);
-    return data.user;
-  }, []);
+  const requestRegistrationCode = useCallback(
+    async (payload: RegisterRequestCodePayload): Promise<RegisterCodeResponse> => {
+      return apiFetch<RegisterCodeResponse>('/api/auth/register/request-code', {
+        method: 'POST',
+        skipAuth: true,
+        body: JSON.stringify(payload),
+      });
+    },
+    []
+  );
+
+  const verifyRegistrationCode = useCallback(
+    async (payload: VerifyCodePayload): Promise<User> => {
+      const data = await apiFetch<AuthResponse>('/api/auth/register/verify-code', {
+        method: 'POST',
+        skipAuth: true,
+        body: JSON.stringify(payload),
+      });
+      saveTokens(data.access_token, data.refresh_token, payload.remember_me ?? true);
+      setUser(data.user);
+      return data.user;
+    },
+    []
+  );
+
+  const resendRegistrationCode = useCallback(
+    async (universityEmail: string): Promise<RegisterCodeResponse> => {
+      return apiFetch<RegisterCodeResponse>('/api/auth/register/resend-code', {
+        method: 'POST',
+        skipAuth: true,
+        body: JSON.stringify({ university_email: universityEmail }),
+      });
+    },
+    []
+  );
+
+  const requestPasswordResetCode = useCallback(
+    async (universityEmail: string): Promise<RegisterCodeResponse> => {
+      return apiFetch<RegisterCodeResponse>('/api/auth/password-reset/request-code', {
+        method: 'POST',
+        skipAuth: true,
+        body: JSON.stringify({ university_email: universityEmail }),
+      });
+    },
+    []
+  );
+
+  const resendPasswordResetCode = useCallback(
+    async (universityEmail: string): Promise<RegisterCodeResponse> => {
+      return apiFetch<RegisterCodeResponse>('/api/auth/password-reset/resend-code', {
+        method: 'POST',
+        skipAuth: true,
+        body: JSON.stringify({ university_email: universityEmail }),
+      });
+    },
+    []
+  );
+
+  const confirmPasswordReset = useCallback(
+    async (
+      payload: PasswordResetConfirmPayload
+    ): Promise<{ status: string; message: string }> => {
+      return apiFetch<{ status: string; message: string }>(
+        '/api/auth/password-reset/confirm',
+        {
+          method: 'POST',
+          skipAuth: true,
+          body: JSON.stringify(payload),
+        }
+      );
+    },
+    []
+  );
 
   const logout = useCallback(async () => {
     const refreshToken = getStoredRefreshToken();
@@ -120,6 +239,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } finally {
       clearTokens();
       setUser(null);
+      setUnreadChatCount(0);
     }
   }, []);
 
@@ -129,6 +249,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } finally {
       clearTokens();
       setUser(null);
+      setUnreadChatCount(0);
     }
   }, []);
 
@@ -149,8 +270,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         authConfig,
         isLoading,
         isAuthenticated: Boolean(user),
+        unreadChatCount,
+        refreshUnreadChatCount,
         login,
-        register,
+        requestRegistrationCode,
+        verifyRegistrationCode,
+        resendRegistrationCode,
+        requestPasswordResetCode,
+        resendPasswordResetCode,
+        confirmPasswordReset,
         logout,
         logoutAll,
         refreshUser,

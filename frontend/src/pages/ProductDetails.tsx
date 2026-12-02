@@ -3,10 +3,11 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
   AlertTriangle,
   Check,
+  ChevronDown,
+  ChevronUp,
   Flag,
   Heart,
   Image as ImageIcon,
-  Lock,
   Mail,
   MessageCircle,
   Pencil,
@@ -14,7 +15,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { ApiError, apiFetch, resolveMediaUrl } from '../lib/api';
-import type { ListingDetail } from '../types';
+import type { ChatStartResponse, ListingDetail } from '../types';
 
 const pastelColors = ['bg-blue-100', 'bg-green-100', 'bg-orange-100', 'bg-purple-100'];
 const REPORT_REASONS = [
@@ -36,6 +37,8 @@ export default function ProductDetails() {
   const [error, setError] = useState<string | null>(null);
   const [selectedPhotoIdx, setSelectedPhotoIdx] = useState(0);
 
+  const [startingChat, setStartingChat] = useState(false);
+  const [chatError, setChatError] = useState<string | null>(null);
   const [showContact, setShowContact] = useState(false);
   const [copiedEmail, setCopiedEmail] = useState(false);
 
@@ -52,6 +55,7 @@ export default function ProductDetails() {
     if (!id) return;
     setLoading(true);
     setError(null);
+    setChatError(null);
     setSelectedPhotoIdx(0);
     apiFetch<ListingDetail>(`/api/listings/${id}`)
       .then((data) => setProduct(data))
@@ -92,6 +96,35 @@ export default function ProductDetails() {
       ? resolveMediaUrl(photos[selectedPhotoIdx]?.image_reference || photos[0].image_reference)
       : null;
   const isOwner = user?.student_id === product.seller_id;
+
+  const handleContactSeller = async () => {
+    if (!isAuthenticated) {
+      navigate('/login', { state: { from: location.pathname } });
+      return;
+    }
+    setStartingChat(true);
+    setChatError(null);
+    try {
+      const res = await apiFetch<ChatStartResponse>('/api/chats/start', {
+        method: 'POST',
+        body: JSON.stringify({
+          seller_id: product.seller_id,
+          listing_id: product.listing_id,
+        }),
+      });
+      navigate(
+        `/chats?conversation=${res.conversation_id}&listing=${product.listing_id}`
+      );
+    } catch (err) {
+      setChatError(
+        err instanceof ApiError
+          ? err.message
+          : 'Could not open chat with this seller. Please try again.'
+      );
+    } finally {
+      setStartingChat(false);
+    }
+  };
 
   const handleFavoriteToggle = async () => {
     if (!isAuthenticated) {
@@ -229,7 +262,10 @@ export default function ProductDetails() {
             {Number(product.price).toLocaleString('ru-RU')} ₸
           </span>
           <p className="text-sm text-gray-500 mb-6">
-            Condition: <span className="font-medium text-gray-700">{product.condition || 'Not specified'}</span>
+            Condition:{' '}
+            <span className="font-medium text-gray-700">
+              {product.condition || 'Not specified'}
+            </span>
           </p>
 
           <h3 className="font-bold text-gray-900 mb-2">Description</h3>
@@ -239,15 +275,36 @@ export default function ProductDetails() {
 
           {/* Seller Box */}
           <div className="bg-white border border-gray-200 rounded-2xl p-5 mb-6 flex flex-col gap-1.5">
-            <span className="text-xs text-gray-400 font-semibold uppercase tracking-wide">
-              Seller
-            </span>
-            <span className="font-bold text-gray-900 text-base">
-              {product.seller.full_name}
-            </span>
-            <span className="text-sm text-gray-500">{product.seller.university}</span>
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex flex-col gap-0.5 min-w-0">
+                <span className="text-xs text-gray-400 font-semibold uppercase tracking-wide">
+                  Seller
+                </span>
+                <span className="font-bold text-gray-900 text-base truncate">
+                  {product.seller.full_name}
+                </span>
+                <span className="text-sm text-gray-500 truncate">
+                  {product.seller.university}
+                </span>
+              </div>
 
-            {/* Revealed Contact Info for Authenticated Users */}
+              {!isOwner && product.seller_contact && (
+                <button
+                  type="button"
+                  onClick={() => setShowContact((prev) => !prev)}
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 hover:text-blue-700 shrink-0 mt-1"
+                >
+                  <span>{showContact ? 'Hide details' : 'Contact info'}</span>
+                  {showContact ? (
+                    <ChevronUp className="w-3.5 h-3.5" />
+                  ) : (
+                    <ChevronDown className="w-3.5 h-3.5" />
+                  )}
+                </button>
+              )}
+            </div>
+
+            {/* Optional Direct Contact Info for Authenticated Users */}
             {showContact && product.seller_contact && (
               <div className="mt-4 pt-4 border-t border-gray-100 flex flex-col gap-2.5 text-sm">
                 <div className="flex items-center justify-between gap-2">
@@ -300,6 +357,12 @@ export default function ProductDetails() {
             )}
           </div>
 
+          {chatError && (
+            <div className="mb-4 p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm">
+              {chatError}
+            </div>
+          )}
+
           {/* Primary Actions */}
           <div className="flex flex-col sm:flex-row gap-3">
             {isOwner ? (
@@ -310,24 +373,15 @@ export default function ProductDetails() {
                 <Pencil className="w-4 h-4" />
                 Edit my listing
               </Link>
-            ) : product.contact_requires_auth ? (
-              <button
-                type="button"
-                onClick={() =>
-                  navigate('/login', { state: { from: location.pathname } })
-                }
-                className="flex-1 inline-flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-700 text-white font-bold py-3.5 px-6 rounded-xl text-center transition-colors"
-              >
-                <Lock className="w-4 h-4" />
-                Sign in to contact seller
-              </button>
             ) : (
               <button
                 type="button"
-                onClick={() => setShowContact((prev) => !prev)}
-                className="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-bold py-3.5 px-6 rounded-xl text-center transition-colors"
+                disabled={startingChat}
+                onClick={handleContactSeller}
+                className="flex-1 inline-flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white font-bold py-3.5 px-6 rounded-xl text-center transition-colors shadow-sm"
               >
-                {showContact ? 'Hide seller contact' : 'Contact seller'}
+                <MessageCircle className="w-4 h-4" />
+                <span>{startingChat ? 'Opening chat...' : 'Contact seller'}</span>
               </button>
             )}
 

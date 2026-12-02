@@ -1,5 +1,5 @@
 fastapi
-uvicorn
+uvicorn[standard]
 sqlalchemy
 psycopg[binary]
 pydantic
@@ -7,3 +7,5 @@ alembic
 PyJWT[crypto]
 bcrypt
 python-multipart
+httpx
+pytest
