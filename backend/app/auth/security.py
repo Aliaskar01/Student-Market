@@ -1,3 +1,4 @@
+import base64
 import hashlib
 import secrets
 import uuid
@@ -5,6 +6,7 @@ from datetime import datetime, timedelta, timezone
 
 import bcrypt
 import jwt
+from cryptography.fernet import Fernet, InvalidToken
 
 from app.config import settings
 from app.models import Student
@@ -33,6 +35,33 @@ def verify_password(plain_password: str, password_hash: str | None) -> bool:
         )
     except ValueError:
         return False
+
+
+def _get_fernet() -> Fernet:
+    key_bytes = hashlib.sha256(settings.SECRET_KEY.encode("utf-8")).digest()
+    return Fernet(base64.urlsafe_b64encode(key_bytes))
+
+
+def encrypt_pending_password(plain_password: str) -> str:
+    """Encrypt a pending registration password with authenticated Fernet encryption."""
+    token = _get_fernet().encrypt(plain_password.encode("utf-8")).decode("utf-8")
+    return f"enc:{token}"
+
+
+def decrypt_pending_password(stored_value: str) -> str:
+    """Decrypt a pending registration password created by encrypt_pending_password."""
+    if not stored_value.startswith("enc:"):
+        raise ValueError("Pending verification credential cannot be decrypted.")
+    raw_token = stored_value.removeprefix("enc:").encode("utf-8")
+    try:
+        return _get_fernet().decrypt(raw_token).decode("utf-8")
+    except InvalidToken as exc:
+        raise ValueError("Pending verification credential is invalid or corrupted.") from exc
+
+
+def generate_otp_code() -> str:
+    """Generate a cryptographically secure 6-digit numeric email verification code."""
+    return f"{secrets.randbelow(1_000_000):06d}"
 
 
 def create_access_token(student: Student) -> tuple[str, int]:

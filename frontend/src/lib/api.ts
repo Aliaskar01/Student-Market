@@ -11,6 +11,19 @@ export function getApiUrl(path: string): string {
   return `${RAW_API_BASE}${normalized}`;
 }
 
+export function getWebSocketUrl(path: string): string {
+  const normalized = path.startsWith('/') ? path : `/${path}`;
+  if (RAW_API_BASE) {
+    const wsBase = RAW_API_BASE.replace(/^https:\/\//i, 'wss://').replace(
+      /^http:\/\//i,
+      'ws://'
+    );
+    return `${wsBase}${normalized}`;
+  }
+  const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+  return `${protocol}//${window.location.host}${normalized}`;
+}
+
 export function resolveMediaUrl(ref?: string | null): string | null {
   if (!ref) return null;
   if (ref.startsWith('http://') || ref.startsWith('https://') || ref.startsWith('data:')) {
@@ -69,24 +82,68 @@ export function clearTokens(): void {
 
 export class ApiError extends Error {
   status: number;
-  constructor(status: number, message: string) {
+  fieldErrors?: Record<string, string>;
+
+  constructor(
+    status: number,
+    message: string,
+    fieldErrors?: Record<string, string>
+  ) {
     super(message);
     this.status = status;
+    this.fieldErrors = fieldErrors;
   }
 }
 
-async function parseErrorMessage(response: Response): Promise<string> {
+interface ParsedApiError {
+  message: string;
+  fieldErrors?: Record<string, string>;
+}
+
+async function parseErrorResponse(response: Response): Promise<ParsedApiError> {
   try {
     const data = await response.json();
-    if (typeof data?.detail === 'string') return data.detail;
-    if (Array.isArray(data?.detail) && data.detail.length > 0) {
-      return data.detail.map((d: { msg?: string }) => d.msg || 'Validation error').join(', ');
+    if (typeof data?.detail === 'string') {
+      return { message: data.detail };
     }
-    if (typeof data?.message === 'string') return data.message;
+    if (data?.detail && typeof data.detail === 'object' && !Array.isArray(data.detail)) {
+      const detailObj = data.detail as {
+        message?: string;
+        field_errors?: Record<string, string>;
+      };
+      const fieldErrors = detailObj.field_errors;
+      const firstFieldMsg = fieldErrors ? Object.values(fieldErrors)[0] : undefined;
+      return {
+        message: detailObj.message || firstFieldMsg || `Request failed (${response.status})`,
+        fieldErrors,
+      };
+    }
+    if (Array.isArray(data?.detail) && data.detail.length > 0) {
+      const fieldErrors: Record<string, string> = {};
+      const messages: string[] = [];
+      for (const item of data.detail as Array<{ loc?: unknown[]; msg?: string }>) {
+        const msg = item.msg || 'Validation error';
+        messages.push(msg);
+        if (Array.isArray(item.loc) && item.loc.length >= 2) {
+          const rawField = String(item.loc[item.loc.length - 1]);
+          const mappedField = rawField === 'university_email' ? 'email' : rawField;
+          if (!fieldErrors[mappedField]) {
+            fieldErrors[mappedField] = msg;
+          }
+        }
+      }
+      return {
+        message: messages.join('. '),
+        fieldErrors: Object.keys(fieldErrors).length > 0 ? fieldErrors : undefined,
+      };
+    }
+    if (typeof data?.message === 'string') {
+      return { message: data.message };
+    }
   } catch {
     // Fallback to HTTP status text
   }
-  return `Request failed (${response.status})`;
+  return { message: `Request failed (${response.status})` };
 }
 
 export async function refreshAccessToken(): Promise<string | null> {
@@ -166,8 +223,8 @@ export async function apiFetch<T = unknown>(
   }
 
   if (!response.ok) {
-    const msg = await parseErrorMessage(response);
-    throw new ApiError(response.status, msg);
+    const parsed = await parseErrorResponse(response);
+    throw new ApiError(response.status, parsed.message, parsed.fieldErrors);
   }
 
   if (response.status === 204) {

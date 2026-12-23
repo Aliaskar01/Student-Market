@@ -6,5 +6,6 @@ export const UNIVERSITY_SUGGESTIONS = [
   'IITU',
   'Satbayev University',
   'Astana IT University',
+  'Narxoz University',
   'KIMEP University',
 ] as const;

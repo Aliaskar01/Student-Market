@@ -1,0 +1,5 @@
+# Copy to group_vars/all.yml (gitignored) if customizing defaults.
+swap_size_gb: 4
+k3s_install_url: "https://get.k3s.io"
+k3s_channel: "stable"
+cert_manager_version: "v1.22.0"

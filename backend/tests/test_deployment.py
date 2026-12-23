@@ -46,4 +46,4 @@ def test_database_failure_stops_startup():
             with pytest.raises(OperationalError):
                 with TestClient(app):
                     pass
-    assert initialize.call_count == 5
+    assert initialize.call_count == 10

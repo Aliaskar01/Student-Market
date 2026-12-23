@@ -17,20 +17,29 @@ def _extract_bearer_token(authorization: str | None) -> str | None:
     return token.strip()
 
 
-def get_current_student(
-    db: Annotated[Session, Depends(get_db)],
-    authorization: Annotated[Optional[str], Header()] = None,
-) -> Student:
-    """Require an authenticated, active Student from the Authorization Bearer token."""
-    token = _extract_bearer_token(authorization)
-    if not token:
+def resolve_token_student(token: str | None, db: Session) -> Student:
+    """Validate a raw JWT access token and return the corresponding active Student."""
+    if not token or not token.strip():
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Authentication required. Please sign in.",
             headers={"WWW-Authenticate": "Bearer"},
         )
     provider = get_auth_provider()
-    return provider.resolve_access_token(token, db)
+    return provider.resolve_access_token(token.strip(), db)
+
+
+def get_current_student(
+    db: Annotated[Session, Depends(get_db)],
+    authorization: Annotated[Optional[str], Header()] = None,
+) -> Student:
+    """Require an authenticated, active Student from the Authorization Bearer token."""
+    token = _extract_bearer_token(authorization)
+    return resolve_token_student(token, db)
+
+
+# Alias matching standard FastAPI naming conventions
+get_current_user = get_current_student
 
 
 def get_optional_student(

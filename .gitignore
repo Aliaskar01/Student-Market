@@ -8,3 +8,19 @@ __pycache__
 .antigravity/
 .gitignore
 GEMINI.md
+
+# Infrastructure secrets, state, and local keys
+infra/terraform/.terraform/
+infra/terraform/*.tfstate
+infra/terraform/*.tfstate.*
+infra/terraform/*.tfvars
+!infra/terraform/*.tfvars.example
+infra/ansible/inventory.ini
+infra/ansible/group_vars/all.yml
+infra/ansible/.vault_pass
+infra/ansible/*.retry
+infra/k8s/02-secret.yaml
+infra/k8s/overlays/*/secret.yaml
+*.pem
+*.key
+*kubeconfig*
