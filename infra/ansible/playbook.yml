@@ -84,6 +84,14 @@
       ansible.builtin.command: k3s kubectl wait --for=condition=Ready nodes --all --timeout=180s
       changed_when: false
 
+    - name: Wait until Traefik deployment is created by k3s HelmChart controller
+      ansible.builtin.command: k3s kubectl -n kube-system get deployment/traefik
+      register: traefik_deploy
+      until: traefik_deploy.rc == 0
+      retries: 40
+      delay: 3
+      changed_when: false
+
     - name: Wait until Traefik ingress controller is ready
       ansible.builtin.command: >-
         k3s kubectl -n kube-system wait --for=condition=available deployment/traefik --timeout=180s
