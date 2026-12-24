@@ -1,6 +1,6 @@
 # Student Market — Production Infrastructure Runbook
 
-Stack: **AWS EC2 (`t3.medium`, `us-east-1`)** + **Terraform** + **Ansible (via WSL Ubuntu)** + **`k3s` (Traefik Ingress)** + **plain Kubernetes manifests (`infra/k8s/`)** + **`cert-manager` (Let's Encrypt TLS)** + **Brevo SMTP** + **Name.com DNS**.
+Stack: **AWS EC2 (`m7i-flex.large`, `ap-south-1`)** + **Terraform** + **Ansible (via WSL Ubuntu)** + **`k3s` (Traefik Ingress)** + **plain Kubernetes manifests (`infra/k8s/`)** + **`cert-manager` (Let's Encrypt TLS)** + **Brevo SMTP** + **Name.com DNS**.
 
 > **Secrets rule:** Never commit real passwords, SSH keys, `terraform.tfvars`, `*.tfstate`, `inventory.ini`, or `02-secret.yaml`. They are listed in `.gitignore`.
 
@@ -18,7 +18,7 @@ Stack: **AWS EC2 (`t3.medium`, `us-east-1`)** + **Terraform** + **Ansible (via W
 - **AWS CLI credentials:**
   ```powershell
   aws configure
-  # Region: us-east-1
+  # Region: ap-south-1
   # Output: json
   ```
 - **SSH key pair** (if you don't have one):

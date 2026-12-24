@@ -1,7 +1,7 @@
 variable "aws_region" {
   description = "AWS region for the Student Market k3s server"
   type        = string
-  default     = "us-east-1"
+  default     = "ap-south-1"
 }
 
 variable "environment" {
@@ -11,9 +11,9 @@ variable "environment" {
 }
 
 variable "instance_type" {
-  description = "EC2 instance type (t3.medium recommended for k3s + Keycloak + Postgres on free credits)"
+  description = "EC2 instance type (m7i-flex.large is Free-Tier-eligible in ap-south-1 with 2 vCPU / 8 GiB RAM)"
   type        = string
-  default     = "t3.medium"
+  default     = "m7i-flex.large"
 }
 
 variable "root_volume_size_gb" {
